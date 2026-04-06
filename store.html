@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>超商結帳大師 - 高相容穩定版</title>
+    <style>
+        /* --- CSS 超商明亮風格 --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #e0f2f1, #b2dfdb);
+            color: #333; margin: 0; padding: 8px;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; height: -webkit-fill-available;
+            box-sizing: border-box; overflow: hidden;
+            touch-action: none; user-select: none;
+        }
+
+        #game-container {
+            width: 100%; max-width: 600px; height: 100%;
+            background-color: #fff; border-radius: 15px;
+            padding: 10px; box-sizing: border-box;
+            box-shadow: 0 10px 30px rgba(0, 150, 136, 0.2);
+            display: flex; flex-direction: column; gap: 6px;
+            border: 4px solid #009688; position: relative;
+        }
+
+        /* --- 頂部狀態列與特休進度 --- */
+        #top-bar {
+            display: flex; flex-direction: column; gap: 5px;
+            background-color: #e0f2f1; border-radius: 10px; padding: 6px 12px;
+            border: 2px solid #80cbc4; flex-shrink: 0;
+        }
+        .shop-header { display: flex; justify-content: space-between; align-items: center; }
+        .shop-title { font-size: 1.2rem; font-weight: bold; color: #00796b; }
+        .progress-text { font-size: 1rem; font-weight: bold; color: #d84315; }
+        .progress-bg { width: 100%; height: 10px; background-color: #b2dfdb; border-radius: 5px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #ff9800, #ff5722); width: 0%; transition: width 0.3s; }
+
+        /* --- 收銀機螢幕 --- */
+        #register-screen {
+            background-color: #e3f2fd; border: 4px solid #90caf9;
+            border-radius: 12px; padding: 10px; display: flex; flex-direction: column;
+            gap: 5px; flex-shrink: 0; box-shadow: inset 0 0 10px rgba(0,0,0,0.1);
+        }
+        .screen-header { font-weight: bold; color: #1565c0; font-size: 1rem; border-bottom: 2px dashed #90caf9; padding-bottom: 3px; display: flex; justify-content: space-between;}
+        
+        .item-list { display: flex; flex-direction: column; gap: 4px; min-height: 70px;}
+        .scanned-item { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; font-family: monospace; font-weight: bold; background: #fff; padding: 4px 8px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); animation: slideDown 0.2s ease-out;}
+        @keyframes slideDown { 0% { opacity: 0; transform: translateY(-5px); } 100% { opacity: 1; transform: translateY(0); } }
+
+        .original-price { color: #333; transition: all 0.3s; position: relative; display: inline-block;}
+        .original-price.crossed { color: #9e9e9e; text-decoration: line-through; text-decoration-color: #f44336; text-decoration-thickness: 2px; }
+        .discount-price { color: #4caf50; font-size: 1.3rem; margin-left: 8px; animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; display: none;}
+        
+        .special-row { background: #fff9c4; color: #f57f17; display: none; }
+        .minus-row { background: #ffcdd2; color: #c62828; display: none; }
+
+        @keyframes popIn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+        #total-bar {
+            display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+            background-color: #1565c0; color: white; padding: 8px; border-radius: 8px;
+            font-size: 1.3rem; font-weight: bold; font-family: monospace; margin-top: 2px;
+        }
+        #final-equation { color: #ffeb3b; font-size: 1.1rem; margin-right: auto; white-space: nowrap;}
+
+        /* --- 桌面掃描區 --- */
+        #counter-desk {
+            flex: 1; background-color: #fff9c4; border: 3px dashed #ffb300; border-radius: 12px;
+            display: flex; justify-content: center; align-items: center; gap: 15px; position: relative;
+            min-height: 90px;
+        }
+        .desk-item {
+            font-size: 3.5rem; cursor: pointer; filter: drop-shadow(2px 3px 4px rgba(0,0,0,0.2));
+            transition: transform 0.1s; position: relative;
+        }
+        .desk-item:active { transform: scale(0.9); }
+        .desk-item.scanned { opacity: 0.3; pointer-events: none; filter: grayscale(1); }
+        
+        .barcode-hint {
+            position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; font-size: 0.7rem; padding: 2px 6px; border-radius: 8px;
+            font-family: monospace; white-space: nowrap; pointer-events: none;
+        }
+
+        /* --- 魔法貼紙區 --- */
+        #sticker-popup {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.98); padding: 15px; border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 4px solid #ff9800;
+            display: none; flex-direction: column; align-items: center; z-index: 50;
+            animation: popIn 0.3s ease-out forwards; width: 85%; text-align: center;
+        }
+        .magic-sticker {
+            background: linear-gradient(135deg, #ff5722, #ff9800); color: white;
+            padding: 10px 20px; border-radius: 10px; font-size: 1.5rem; font-weight: bold;
+            cursor: pointer; box-shadow: 0 5px 0 #d84315; transition: 0.1s;
+            display: flex; align-items: center; gap: 10px; margin-top: 10px; border: 2px dashed #fff;
+        }
+        .magic-sticker:active { transform: translateY(5px); box-shadow: 0 0 0 #d84315; }
+
+        #feedback-msg { font-size: 1rem; font-weight: bold; text-align: center; color: #00796b; min-height: 20px; flex-shrink: 0; line-height: 1.2;}
+
+        /* --- 專屬數字鍵盤 (穩定 Grid 排版) --- */
+        #numpad-panel {
+            width: 100%; display: grid; 
+            grid-template-columns: 1fr 1fr 1fr 1.5fr; 
+            grid-template-rows: auto auto auto auto;
+            gap: 6px; background-color: #eeeeee; border-radius: 10px; 
+            padding: 8px; box-sizing: border-box; flex-shrink: 0; border: 2px solid #bdbdbd;
+        }
+        .btn-num {
+            background-color: #fff; color: #333; border: 2px solid #ccc;
+            border-radius: 8px; font-size: 1.5rem; font-weight: bold;
+            padding: 8px 0; cursor: pointer; box-shadow: 0 3px 0 #999;
+            display: flex; justify-content: center; align-items: center; transition: 0.1s;
+        }
+        .btn-num:active { transform: translateY(3px); box-shadow: 0 0 0 #999; }
+        
+        .btn-clear { background-color: #ffcc80; border-color: #ff9800; box-shadow: 0 3px 0 #f57c00; font-size: 1.1rem; grid-column: 4; grid-row: 1;}
+        .btn-clear:active { box-shadow: 0 0 0 #f57c00; }
+        
+        #btn-submit {
+            background-color: #4caf50; color: white; border: none; border-radius: 8px;
+            font-size: 1.2rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0 #2e7d32;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            grid-column: 4; grid-row: 2 / 5; transition: 0.1s;
+        }
+        #btn-submit:active { transform: translateY(4px); box-shadow: 0 0 0 #2e7d32; }
+        
+        .zero-btn { grid-column: 2; } /* 數字0 置中 */
+
+        /* --- 慶祝畫面 --- */
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(255,255,255,0.95); z-index: 100;
+            display: none; flex-direction: column; justify-content: center; align-items: center; border-radius: 15px; text-align: center;
+        }
+        .celeb-icon { font-size: 5rem; margin-bottom: 10px; animation: bounce 1s infinite; }
+        .celeb-title { font-size: 2rem; color: #009688; font-weight: bold; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+
+        <div id="start-overlay" class="overlay" style="display: flex; background-color: rgba(224, 242, 241, 0.98); z-index: 200;">
+            <div class="celeb-icon" style="font-size: 6rem; filter: drop-shadow(0 0 10px #009688);">🏪</div>
+            <div class="celeb-title" style="font-size: 2.5rem; margin-bottom: 10px;">準備好上班了嗎？</div>
+            <div style="color: #00796b; margin-bottom: 20px; font-weight: bold;">請打開平板聲音，迎接客人吧！</div>
+            <button onclick="startShift()" style="padding: 15px 40px; font-size: 1.5rem; background-color: #009688; color: white; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; box-shadow: 0 5px 0 #00695c;">💼 開始上班</button>
+        </div>
+
+        <div id="celebration-overlay" class="overlay">
+            <div class="celeb-icon">🧾✅</div>
+            <div class="celeb-title">結帳完成！</div>
+            <button onclick="nextCustomer()" style="padding: 10px 25px; font-size: 1.3rem; background-color: #009688; color: white; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; margin-top: 15px; box-shadow: 0 4px 0 #00695c;">下一位客人</button>
+        </div>
+
+        <div id="vacation-overlay" class="overlay" style="background-color: rgba(255, 243, 224, 0.98);">
+            <div class="celeb-icon" style="font-size: 6rem;">🎉🌴🏖️</div>
+            <div class="celeb-title" style="color: #d84315; font-size: 2.5rem;">特休 Get！</div>
+            <h2 style="color: #2e7d32; font-size: 1.3rem; margin: 10px 15px;">太厲害了！你成功結帳了 8 種促銷方案！<br>店長核准你獲得 1 天特休假！</h2>
+            <button onclick="resetGame()" style="padding: 15px 30px; font-size: 1.4rem; background-color: #ff9800; color: white; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; margin-top: 20px; box-shadow: 0 5px 0 #e65100;">開始新的一輪打工</button>
+        </div>
+
+        <div id="sticker-popup">
+            <div style="font-size: 3.5rem;">🏷️</div>
+            <div style="font-size: 1.1rem; font-weight: bold; color: #d84315; margin-bottom: 5px;">發現促銷活動！</div>
+            <div class="magic-sticker" id="magic-sticker-btn" onclick="applyDiscount()">
+                <span id="sticker-name">買一送一</span>
+            </div>
+        </div>
+
+        <div id="top-bar">
+            <div class="shop-header">
+                <span class="shop-title">🏪 歡樂超商</span>
+                <span class="progress-text" id="progress-text">特休進度: 0 / 8</span>
+            </div>
+            <div class="progress-bg"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+
+        <div id="register-screen">
+            <div class="screen-header"><span>商品明細</span><span id="customer-icon">👨‍🎓</span></div>
+            <div class="item-list" id="scanned-list"></div>
+            <div class="scanned-item special-row" id="special-row"><span>🌟 組合特價</span><span style="color:#f57f17; font-size:1.3rem;" id="special-price"></span></div>
+            <div class="scanned-item minus-row" id="minus-row"><span>🎫 滿千折百</span><span style="color:#c62828; font-size:1.3rem;">-$100</span></div>
+            
+            <div id="total-bar">
+                <div id="final-equation"></div>
+                <div>總計: $<span id="input-display">?</span></div>
+            </div>
+        </div>
+
+        <div id="feedback-msg">客人來了！請點擊桌上的商品「嗶」條碼！</div>
+
+        <div id="counter-desk"></div>
+
+        <div id="numpad-panel">
+            <button class="btn-num" onclick="inputNumber(1)">1</button>
+            <button class="btn-num" onclick="inputNumber(2)">2</button>
+            <button class="btn-num" onclick="inputNumber(3)">3</button>
+            <button class="btn-clear" onclick="clearInput()">清除 🗑️</button>
+            
+            <button class="btn-num" onclick="inputNumber(4)">4</button>
+            <button class="btn-num" onclick="inputNumber(5)">5</button>
+            <button class="btn-num" onclick="inputNumber(6)">6</button>
+            
+            <button id="btn-submit" onclick="checkAnswer()">
+                <span style="font-size: 1.8rem;">🧾</span>
+                <span>收銀開啟</span>
+            </button>
+
+            <button class="btn-num" onclick="inputNumber(7)">7</button>
+            <button class="btn-num" onclick="inputNumber(8)">8</button>
+            <button class="btn-num" onclick="inputNumber(9)">9</button>
+            
+            <button class="btn-num zero-btn" onclick="inputNumber(0)">0</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 防當機語音引擎 ---
+        function speakText(text) {
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = 'zh-TW';
+                    utterance.rate = 1.0; 
+                    utterance.pitch = 1.1; 
+                    window.speechSynthesis.speak(utterance);
+                }
+            } catch (e) { console.warn("語音合成失敗", e); }
+        }
+
+        let audioCtx = null;
+        function playSound(type) {
+            try {
+                if (!audioCtx || audioCtx.state === 'suspended') return;
+                const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                
+                if (type === 'beep') { osc.type = 'sine'; osc.frequency.setValueAtTime(1500, audioCtx.currentTime); gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1); osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.1); }
+                else if (type === 'magic') { osc.type = 'triangle'; osc.frequency.setValueAtTime(600, audioCtx.currentTime); osc.frequency.linearRampToValueAtTime(1200, audioCtx.currentTime + 0.3); gain.gain.setValueAtTime(0.2, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4); osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.4); }
+                else if (type === 'type') { osc.type = 'square'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); gain.gain.setValueAtTime(0.05, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1); osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.1); }
+                else if (type === 'error') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); gain.gain.setValueAtTime(0.2, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.3); }
+                else if (type === 'register') { 
+                    osc.type = 'square'; 
+                    osc.frequency.setValueAtTime(1200, audioCtx.currentTime); gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(2000, audioCtx.currentTime + 0.15); gain.gain.setValueAtTime(0.4, audioCtx.currentTime + 0.15);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5); 
+                    osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.5); 
+                }
+            } catch (e) { console.warn("音效播放失敗", e); }
+        }
+
+        // --- 2. 防當機啟動函數 ---
+        window.startShift = function() {
+            document.getElementById('start-overlay').style.display = 'none';
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass && !audioCtx) {
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            } catch (e) {
+                console.warn("無法初始化音效引擎", e);
+            }
+            resetGame(); 
+        }
+
+        // --- 3. 商品與 8大促銷資料庫 ---
+        const products = {
+            cheap: [
+                { icon: '🧃', name: '果汁', price: 30 }, { icon: '🍫', name: '巧克力', price: 40 },
+                { icon: '☕', name: '咖啡', price: 50 }, { icon: '🍵', name: '綠茶', price: 20 }
+            ],
+            zoneA: [ { icon: '🍙', name: '三角飯糰', price: 35 }, { icon: '🥪', name: '三明治', price: 45 } ],
+            zoneB: [ { icon: '🥛', name: '鮮奶', price: 35 }, { icon: '🥤', name: '豆漿', price: 25 } ],
+            expensive: [ { icon: '🎁', name: '燕窩禮盒', price: 600 }, { icon: '🧴', name: '高級保養品', price: 500 } ]
+        };
+
+        const PROMO_COUNT = 8;
+        const allPromotions = [
+            {
+                id: 'bogo', name: '買一送一', desc: '第二件變成 0 元！',
+                setup: () => { const p = getRand(products.cheap); return [p, p]; },
+                apply: (items) => { crossOut(1); showDiscount(1, 0); return { eq: `${items[0].price} + 0 = `, total: items[0].price }; }
+            },
+            {
+                id: 'plus1', name: '加1元多一件', desc: '第二件只要 1 塊錢！',
+                setup: () => { const p = getRand(products.cheap); return [p, p]; },
+                apply: (items) => { crossOut(1); showDiscount(1, 1); return { eq: `${items[0].price} + 1 = `, total: items[0].price + 1 }; }
+            },
+            {
+                id: 'half', name: '第二件半價', desc: '第二件價格被切一半！',
+                setup: () => { const p = getRand(products.cheap); return [p, p]; },
+                apply: (items) => { const half = items[1].price / 2; crossOut(1); showDiscount(1, half); return { eq: `${items[0].price} + ${half} = `, total: items[0].price + half }; }
+            },
+            {
+                id: '80off', name: '全館打 8 折', desc: '商品打8折 (變成0.8倍)！',
+                setup: () => { const p = getRand(products.cheap); return [p]; },
+                apply: (items) => { const dPrice = items[0].price * 0.8; crossOut(0); showDiscount(0, dPrice); return { eq: `${items[0].price} × 0.8 = `, total: dPrice }; }
+            },
+            {
+                id: 'buy2get1', name: '買二送一', desc: '第三件不用錢！',
+                setup: () => { const p = getRand(products.cheap); return [p, p, p]; },
+                apply: (items) => { crossOut(2); showDiscount(2, 0); return { eq: `${items[0].price} + ${items[1].price} + 0 = `, total: items[0].price * 2 }; }
+            },
+            {
+                id: 'any3for100', name: '任選3件100元', desc: '全部只要100元！',
+                setup: () => { return [getRand(products.cheap), getRand(products.cheap), getRand(products.cheap)]; },
+                apply: (items) => { crossOut(0); crossOut(1); crossOut(2); showSpecialRow('🌟 任選 3件', 100); return { eq: `組合價 100 = `, total: 100 }; }
+            },
+            {
+                id: 'comboAB', name: 'A+B 組合價 $50', desc: 'A區和B區配在一起，只要 50元！',
+                setup: () => { return [getRand(products.zoneA), getRand(products.zoneB)]; },
+                apply: (items) => { crossOut(0); crossOut(1); showSpecialRow('🌟 A+B 組合價', 50); return { eq: `組合價 50 = `, total: 50 }; }
+            },
+            {
+                id: 'minus100', name: '滿千折百', desc: '超過1000元，可以直接扣掉100元！',
+                setup: () => { return [products.expensive[0], products.expensive[1]]; },
+                apply: (items) => { document.getElementById('minus-row').style.display = 'flex'; const sum = items[0].price + items[1].price; return { eq: `${sum} - 100 = `, total: sum - 100 }; }
+            }
+        ];
+
+        const customers = ['👨‍🎓', '👩‍💼', '👷‍♂️', '👵', '👦', '👮‍♀️'];
+
+        // --- 4. 遊戲進度與抽牌系統 ---
+        let availablePromos = [];
+        let completedCount = 0;
+        let currentPromo = null;
+        let currentItems = [];
+        let scannedCount = 0;
+        let gameState = 'scanning'; 
+        let inputValue = "";
+        let finalCorrectTotal = 0;
+
+        const desk = document.getElementById('counter-desk');
+        const scannedList = document.getElementById('scanned-list');
+        const inputDisplay = document.getElementById('input-display');
+        const feedbackMsg = document.getElementById('feedback-msg');
+        const stickerPopup = document.getElementById('sticker-popup');
+        const finalEquation = document.getElementById('final-equation');
+
+        function getRand(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+        // --- 5. 遊戲主流程 ---
+        window.resetGame = function() {
+            availablePromos = [...allPromotions]; 
+            completedCount = 0;
+            updateProgressUI();
+            document.getElementById('vacation-overlay').style.display = 'none';
+            nextCustomer();
+        }
+
+        window.nextCustomer = function() {
+            document.getElementById('celebration-overlay').style.display = 'none';
+            
+            speakText('歡迎光臨');
+            document.getElementById('customer-icon').innerText = getRand(customers);
+            
+            const randIndex = Math.floor(Math.random() * availablePromos.length);
+            currentPromo = availablePromos.splice(randIndex, 1)[0]; 
+            
+            currentItems = currentPromo.setup();
+            
+            scannedCount = 0; gameState = 'scanning'; inputValue = ""; inputDisplay.innerText = "?";
+            finalEquation.innerText = ""; scannedList.innerHTML = ''; desk.innerHTML = '';
+            stickerPopup.style.display = 'none';
+            document.getElementById('special-row').style.display = 'none'; document.getElementById('minus-row').style.display = 'none';
+
+            currentItems.forEach((item, i) => {
+                const el = document.createElement('div');
+                el.className = 'desk-item'; el.id = `desk-item-${i}`;
+                el.innerHTML = `${item.icon}<div class="barcode-hint">|||</div>`;
+                el.onclick = () => scanItem(el, i);
+                desk.appendChild(el);
+            });
+
+            feedbackMsg.innerHTML = `請將桌上的 <span style="color:#d84315">${currentItems.length}件</span> 商品嗶嗶掃描！`;
+        }
+
+        function scanItem(element, index) {
+            if (gameState !== 'scanning' || element.classList.contains('scanned')) return;
+            
+            playSound('beep'); 
+            element.classList.add('scanned'); 
+            scannedCount++;
+            const item = currentItems[index];
+
+            // 報讀商品名稱！
+            speakText(item.name);
+
+            const listItem = document.createElement('div');
+            listItem.className = 'scanned-item'; listItem.id = `list-item-${index}`;
+            listItem.innerHTML = `<span>${item.icon} ${item.name}</span><div>$<span class="original-price" id="price-${index}">${item.price}</span><span class="discount-price" id="discount-${index}"></span></div>`;
+            scannedList.appendChild(listItem);
+
+            if (scannedCount === currentItems.length) {
+                gameState = 'sticker';
+                setTimeout(() => {
+                    document.getElementById('sticker-name').innerText = currentPromo.name;
+                    stickerPopup.style.display = 'flex';
+                    feedbackMsg.innerText = "發現特價！點擊貼紙看看會發生什麼事！";
+                }, 400);
+            }
+        }
+
+        function crossOut(index) { document.getElementById(`price-${index}`).classList.add('crossed'); }
+        function showDiscount(index, newPrice) { const el = document.getElementById(`discount-${index}`); el.innerText = `$${newPrice}`; el.style.display = 'inline-block'; }
+        function showSpecialRow(name, price) { const el = document.getElementById('special-row'); el.querySelector('span').innerText = name; document.getElementById('special-price').innerText = `$${price}`; el.style.display = 'flex'; }
+
+        window.applyDiscount = function() {
+            if (gameState !== 'sticker') return;
+            playSound('magic'); stickerPopup.style.display = 'none'; gameState = 'calculating';
+
+            const result = currentPromo.apply(currentItems);
+            finalCorrectTotal = result.total;
+
+            setTimeout(() => {
+                finalEquation.innerText = result.eq;
+                feedbackMsg.innerHTML = `貼紙發揮魔力了！<span style="color:#e65100;">${currentPromo.desc}</span><br>請看算式，輸入總金額並收銀！`;
+            }, 800);
+        }
+
+        // --- 6. 鍵盤與結帳 ---
+        window.inputNumber = function(num) {
+            if (gameState !== 'calculating') return;
+            playSound('type');
+            if (inputValue.length < 4) { 
+                if (inputValue === "" && num === 0) return;
+                inputValue += num.toString(); inputDisplay.innerText = inputValue;
+            }
+        }
+        window.clearInput = function() {
+            if (gameState !== 'calculating') return;
+            playSound('type'); inputValue = ""; inputDisplay.innerText = "?";
+        }
+        
+        window.checkAnswer = function() {
+            if (gameState !== 'calculating') return;
+            if (inputValue === "") { playSound('error'); return; }
+
+            if (parseInt(inputValue) === finalCorrectTotal) {
+                playSound('register');
+                speakText('謝謝光臨'); 
+                
+                completedCount++;
+                updateProgressUI();
+
+                setTimeout(() => {
+                    if (completedCount >= PROMO_COUNT) {
+                        document.getElementById('vacation-overlay').style.display = 'flex';
+                    } else {
+                        document.getElementById('celebration-overlay').style.display = 'flex';
+                    }
+                }, 800);
+
+            } else {
+                playSound('error');
+                speakText('不好意思，請稍等'); 
+                
+                feedbackMsg.innerHTML = `算錯了喔！<br>請看左下的算式：<span style="color:#d32f2f;">${finalEquation.innerText} ?</span>`;
+                clearInput();
+            }
+        }
+
+        function updateProgressUI() {
+            document.getElementById('progress-text').innerText = `特休進度: ${completedCount} / ${PROMO_COUNT}`;
+            const percent = (completedCount / PROMO_COUNT) * 100;
+            document.getElementById('progress-fill').style.width = `${percent}%`;
+        }
+
+    </script>
+</body>
+</html>
